@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PageTune — PDF + Audio Reader</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@700;900&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0e0e12; --surface: #18181f; --surface2: #222230;
+    --accent: #e8a046; --accent-glow: #e8a04633;
+    --text: #eaeaf0; --text-dim: #8888a0; --border: #2a2a3a;
+  }
+  body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .logo { font-family: 'Playfair Display', serif; font-weight: 900; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+  .logo-icon { width: 32px; height: 32px; background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; color: var(--bg); }
+
+  .btn { font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600; border: none; border-radius: 8px; cursor: pointer; padding: 8px 16px; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; }
+  .btn-primary { background: var(--accent); color: var(--bg); }
+  .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { background: var(--border); }
+  .btn-icon { width: 38px; height: 38px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--surface2); border: 1px solid var(--border); color: var(--text); cursor: pointer; font-size: 18px; transition: all 0.15s; }
+  .btn-icon:hover { background: var(--border); color: var(--accent); }
+  .btn-icon:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .upload-screen { flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px; }
+  .upload-container { display: flex; gap: 32px; max-width: 820px; width: 100%; flex-wrap: wrap; justify-content: center; }
+  .upload-card { flex: 1; min-width: 280px; max-width: 380px; background: var(--surface); border: 2px dashed var(--border); border-radius: 16px; padding: 48px 32px; text-align: center; cursor: pointer; transition: all 0.3s; position: relative; }
+  .upload-card:hover { border-color: var(--accent); box-shadow: 0 0 40px var(--accent-glow); transform: translateY(-2px); }
+  .upload-card.loaded { border-color: var(--accent); border-style: solid; background: linear-gradient(135deg, var(--surface), #1a1a28); }
+  .upload-card input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .upload-icon { font-size: 48px; margin-bottom: 16px; display: block; }
+  .upload-label { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+  .upload-hint { font-size: 13px; color: var(--text-dim); }
+  .upload-file-name { margin-top: 14px; font-size: 13px; font-weight: 600; color: var(--accent); word-break: break-all; }
+  .start-btn-wrap { width: 100%; display: flex; justify-content: center; margin-top: 8px; }
+  .btn-start { padding: 14px 48px; font-size: 16px; border-radius: 12px; font-weight: 700; }
+  .btn-start:disabled { opacity: 0.35; cursor: not-allowed; transform: none !important; }
+  @keyframes pulse-glow { 0%,100%{box-shadow:0 0 20px var(--accent-glow)} 50%{box-shadow:0 0 40px var(--accent-glow)} }
+  .glow-pulse { animation: pulse-glow 2s ease infinite; }
+
+  .reader-screen { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .page-viewport { flex: 1; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 20px; background: radial-gradient(ellipse at center, #16161e 0%, var(--bg) 100%); }
+  .page-viewport canvas { max-height: 100%; max-width: 100%; border-radius: 4px; box-shadow: 0 8px 40px rgba(0,0,0,0.6); }
+
+  .page-nav { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 12px; background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .page-info { font-size: 14px; font-weight: 600; color: var(--text-dim); min-width: 100px; text-align: center; }
+  .page-info span { color: var(--text); }
+
+  .audio-bar { display: flex; align-items: center; gap: 14px; padding: 14px 24px; background: var(--surface); flex-shrink: 0; }
+  .play-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--bg); border: none; cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.15s; }
+  .play-btn:hover { transform: scale(1.08); }
+  .track-info { flex-shrink: 0; max-width: 180px; overflow: hidden; }
+  .track-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track-format { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
+  .progress-wrap { flex: 1; display: flex; align-items: center; gap: 10px; }
+  .progress-bar-container { flex: 1; height: 6px; background: var(--surface2); border-radius: 3px; cursor: pointer; position: relative; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--accent); border-radius: 3px; width: 0%; }
+  .time-label { font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; min-width: 42px; flex-shrink: 0; }
+  .volume-wrap { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .volume-slider { width: 80px; height: 4px; -webkit-appearance: none; appearance: none; background: var(--surface2); border-radius: 2px; outline: none; cursor: pointer; }
+  .volume-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; background: var(--accent); border-radius: 50%; cursor: pointer; }
+  .speed-btn { font-family: 'DM Sans'; font-size: 12px; font-weight: 700; background: var(--surface2); border: 1px solid var(--border); color: var(--text-dim); border-radius: 6px; padding: 4px 8px; cursor: pointer; flex-shrink: 0; }
+  .speed-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+  .keyboard-hints { display: flex; gap: 16px; justify-content: center; padding: 6px; background: var(--bg); flex-shrink: 0; }
+  .hint { font-size: 11px; color: var(--text-dim); display: flex; align-items: center; gap: 4px; }
+  kbd { background: var(--surface2); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-family: 'DM Sans'; font-size: 10px; font-weight: 600; color: var(--text); }
+
+  @media (max-width: 640px) {
+    .upload-container { flex-direction: column; align-items: center; }
+    .audio-bar { flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
+    .track-info, .volume-wrap { display: none; }
+    .progress-wrap { order: 10; width: 100%; }
+    .keyboard-hints { display: none; }
+  }
+
+  /* FULLPAGE OVERLAY */
+  .fullpage-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: #000;
+    align-items: center;
+    justify-content: center;
+    cursor: none;
+  }
+  .fullpage-overlay.active { display: flex; }
+  .fullpage-overlay:hover { cursor: default; }
+  .fullpage-overlay canvas {
+    max-height: 100vh;
+    max-width: 100vw;
+    object-fit: contain;
+  }
+  .fullpage-controls {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: rgba(24, 24, 31, 0.9);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 20px;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .fullpage-overlay:hover .fullpage-controls,
+  .fullpage-controls:hover { opacity: 1; }
+  .fullpage-controls .page-info { min-width: 80px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><div class="logo-icon">♫</div> PageTune</div>
+  <div id="headerActions" style="display:none;">
+    <button class="btn btn-ghost" onclick="resetApp()">⟲ New Session</button>
+  </div>
+</header>
+
+<div class="upload-screen" id="uploadScreen">
+  <div class="upload-container">
+    <div class="upload-card" id="pdfCard">
+      <input type="file" accept=".pdf" id="pdfInput" onchange="handlePDF(this)">
+      <span class="upload-icon">📄</span>
+      <div class="upload-label">Upload PDF</div>
+      <div class="upload-hint">Drop your document here</div>
+      <div class="upload-file-name" id="pdfFileName"></div>
+    </div>
+    <div class="upload-card" id="audioCard">
+      <input type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" id="audioInput" onchange="handleAudio(this)">
+      <span class="upload-icon">🎵</span>
+      <div class="upload-label">Upload Audio</div>
+      <div class="upload-hint">MP3 or WAV supported</div>
+      <div class="upload-file-name" id="audioFileName"></div>
+    </div>
+    <div class="start-btn-wrap">
+      <button class="btn btn-primary btn-start" id="startBtn" disabled onclick="startReader()">▶ Start Reading</button>
+    </div>
+  </div>
+</div>
+
+<div class="reader-screen" id="readerScreen" style="display:none;">
+  <div class="page-viewport" id="pageViewport">
+    <canvas id="pdfCanvas"></canvas>
+  </div>
+
+  <!-- FULLSCREEN OVERLAY -->
+  <div class="fullpage-overlay" id="fullpageOverlay">
+    <canvas id="fullpageCanvas"></canvas>
+    <div class="fullpage-controls" id="fullpageControls">
+      <button class="btn-icon" onclick="changePage(-1)">◀</button>
+      <div class="page-info"><span id="fpCurPage">1</span> / <span id="fpTotalPages">1</span></div>
+      <button class="btn-icon" onclick="changePage(1)">▶</button>
+      <button class="btn-icon" onclick="toggleFullPage()" title="Exit full page">✕</button>
+    </div>
+  </div>
+  <div class="page-nav">
+    <button class="btn-icon" id="prevBtn" onclick="changePage(-1)">◀</button>
+    <div class="page-info"><span id="curPage">1</span> / <span id="totalPages">1</span></div>
+    <button class="btn-icon" id="nextBtn" onclick="changePage(1)">▶</button>
+    <button class="btn-icon" id="fullscreenBtn" onclick="toggleFullPage()" title="Full page view (F)">⛶</button>
+  </div>
+  <div class="audio-bar">
+    <button class="play-btn" id="playBtn" onclick="togglePlay()">▶</button>
+    <div class="track-info">
+      <div class="track-name" id="trackName">—</div>
+      <div class="track-format" id="trackFormat">—</div>
+    </div>
+    <div class="progress-wrap">
+      <span class="time-label" id="curTime">0:00</span>
+      <div class="progress-bar-container" id="progressBar" onclick="seekAudio(event)">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <span class="time-label" id="durTime">0:00</span>
+    </div>
+    <div class="volume-wrap">
+      <span style="font-size:14px;color:var(--text-dim);">🔊</span>
+      <input type="range" class="volume-slider" id="volumeSlider" min="0" max="1" step="0.01" value="1" oninput="setVolume(this.value)">
+    </div>
+    <button class="speed-btn" id="speedBtn" onclick="cycleSpeed()">1×</button>
+  </div>
+  <div class="keyboard-hints">
+    <div class="hint"><kbd>←</kbd><kbd>→</kbd> Pages</div>
+    <div class="hint"><kbd>Space</kbd> Play/Pause</div>
+    <div class="hint"><kbd>↑</kbd><kbd>↓</kbd> Volume</div>
+    <div class="hint"><kbd>F</kbd> Full page</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+// Set worker immediately after pdf.js loads
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+let pdfDoc = null, currentPage = 1, totalPagesCount = 0, isPlaying = false;
+let pdfFile = null, audioFile = null, audioURL = null;
+const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
+let speedIdx = 2;
+const audioEl = new Audio();
+
+function handlePDF(input) {
+  if (!input.files[0]) return;
+  pdfFile = input.files[0];
+  document.getElementById('pdfFileName').textContent = pdfFile.name;
+  document.getElementById('pdfCard').classList.add('loaded');
+  checkReady();
+}
+
+function handleAudio(input) {
+  if (!input.files[0]) return;
+  audioFile = input.files[0];
+  document.getElementById('audioFileName').textContent = audioFile.name;
+  document.getElementById('audioCard').classList.add('loaded');
+  document.getElementById('trackName').textContent = audioFile.name;
+  document.getElementById('trackFormat').textContent = audioFile.name.split('.').pop().toUpperCase();
+  checkReady();
+}
+
+function checkReady() {
+  if (pdfFile && audioFile) {
+    const btn = document.getElementById('startBtn');
+    btn.disabled = false;
+    btn.classList.add('glow-pulse');
+  }
+}
+
+async function startReader() {
+  const btn = document.getElementById('startBtn');
+  btn.textContent = '⏳ Loading...';
+  btn.disabled = true;
+
+  try {
+    // Load PDF
+    const buf = await pdfFile.arrayBuffer();
+    pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+    totalPagesCount = pdfDoc.numPages;
+
+    // Load Audio
+    if (audioURL) URL.revokeObjectURL(audioURL);
+    audioURL = URL.createObjectURL(audioFile);
+    audioEl.src = audioURL;
+
+    // Show reader
+    document.getElementById('uploadScreen').style.display = 'none';
+    document.getElementById('readerScreen').style.display = 'flex';
+    document.getElementById('headerActions').style.display = 'flex';
+    document.getElementById('totalPages').textContent = totalPagesCount;
+    document.getElementById('fpTotalPages').textContent = totalPagesCount;
+    currentPage = 1;
+    await renderPage(currentPage);
+  } catch(err) {
+    alert('Error loading files: ' + err.message);
+    btn.textContent = '▶ Start Reading';
+    btn.disabled = false;
+  }
+}
+
+let isFullPage = false;
+
+async function renderPage(num) {
+  const page = await pdfDoc.getPage(num);
+  const dpr = window.devicePixelRatio || 1;
+  const base = page.getViewport({ scale: 1 });
+
+  // Render main canvas
+  const canvas = document.getElementById('pdfCanvas');
+  const ctx = canvas.getContext('2d');
+  const vp = document.getElementById('pageViewport');
+  const scale = Math.min((vp.clientHeight - 40) / base.height, (vp.clientWidth - 40) / base.width, 3) * dpr;
+  const viewport = page.getViewport({ scale });
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
+  canvas.style.width = (viewport.width / dpr) + 'px';
+  canvas.style.height = (viewport.height / dpr) + 'px';
+  await page.render({ canvasContext: ctx, viewport }).promise;
+
+  // Update page info
+  document.getElementById('curPage').textContent = num;
+  document.getElementById('prevBtn').disabled = num <= 1;
+  document.getElementById('nextBtn').disabled = num >= totalPagesCount;
+  document.getElementById('fpCurPage').textContent = num;
+  document.getElementById('fpTotalPages').textContent = totalPagesCount;
+
+  // Render fullpage canvas if active
+  if (isFullPage) {
+    const fpCanvas = document.getElementById('fullpageCanvas');
+    const fpCtx = fpCanvas.getContext('2d');
+    const fpScale = Math.min(window.innerHeight / base.height, window.innerWidth / base.width) * dpr;
+    const fpViewport = page.getViewport({ scale: fpScale });
+    fpCanvas.width = fpViewport.width;
+    fpCanvas.height = fpViewport.height;
+    fpCanvas.style.width = (fpViewport.width / dpr) + 'px';
+    fpCanvas.style.height = (fpViewport.height / dpr) + 'px';
+    await page.render({ canvasContext: fpCtx, viewport: fpViewport }).promise;
+  }
+}
+
+function changePage(d) {
+  const n = currentPage + d;
+  if (n < 1 || n > totalPagesCount) return;
+  currentPage = n;
+  renderPage(currentPage);
+}
+
+function toggleFullPage() {
+  isFullPage = !isFullPage;
+  const overlay = document.getElementById('fullpageOverlay');
+  if (isFullPage) {
+    overlay.classList.add('active');
+    renderPage(currentPage);
+  } else {
+    overlay.classList.remove('active');
+  }
+}
+
+function togglePlay() { audioEl.paused ? audioEl.play() : audioEl.pause(); }
+
+audioEl.addEventListener('play', () => { isPlaying = true; document.getElementById('playBtn').textContent = '⏸'; });
+audioEl.addEventListener('pause', () => { isPlaying = false; document.getElementById('playBtn').textContent = '▶'; });
+audioEl.addEventListener('ended', () => { isPlaying = false; document.getElementById('playBtn').textContent = '▶'; });
+audioEl.addEventListener('timeupdate', () => {
+  const c = audioEl.currentTime, d = audioEl.duration || 0;
+  document.getElementById('curTime').textContent = fmtTime(c);
+  document.getElementById('durTime').textContent = fmtTime(d);
+  document.getElementById('progressFill').style.width = (d ? (c / d) * 100 : 0) + '%';
+});
+
+function seekAudio(e) {
+  const r = document.getElementById('progressBar').getBoundingClientRect();
+  audioEl.currentTime = ((e.clientX - r.left) / r.width) * (audioEl.duration || 0);
+}
+function setVolume(v) { audioEl.volume = v; }
+function cycleSpeed() {
+  speedIdx = (speedIdx + 1) % speeds.length;
+  audioEl.playbackRate = speeds[speedIdx];
+  document.getElementById('speedBtn').textContent = speeds[speedIdx] + '×';
+}
+function fmtTime(s) { if (!s || isNaN(s)) return '0:00'; return Math.floor(s/60) + ':' + (Math.floor(s%60) < 10 ? '0' : '') + Math.floor(s%60); }
+
+function resetApp() {
+  audioEl.pause(); audioEl.removeAttribute('src');
+  if (audioURL) URL.revokeObjectURL(audioURL);
+  pdfDoc = null; pdfFile = null; audioFile = null; audioURL = null;
+  isPlaying = false; currentPage = 1; speedIdx = 2;
+  isFullPage = false; document.getElementById('fullpageOverlay').classList.remove('active');
+  document.getElementById('pdfInput').value = '';
+  document.getElementById('audioInput').value = '';
+  document.getElementById('pdfFileName').textContent = '';
+  document.getElementById('audioFileName').textContent = '';
+  document.getElementById('pdfCard').classList.remove('loaded');
+  document.getElementById('audioCard').classList.remove('loaded');
+  const btn = document.getElementById('startBtn');
+  btn.disabled = true; btn.classList.remove('glow-pulse'); btn.textContent = '▶ Start Reading';
+  document.getElementById('speedBtn').textContent = '1×';
+  document.getElementById('readerScreen').style.display = 'none';
+  document.getElementById('uploadScreen').style.display = 'flex';
+  document.getElementById('headerActions').style.display = 'none';
+}
+
+document.addEventListener('keydown', e => {
+  if (document.getElementById('readerScreen').style.display === 'none') return;
+  if (e.code === 'ArrowLeft') { e.preventDefault(); changePage(-1); }
+  if (e.code === 'ArrowRight') { e.preventDefault(); changePage(1); }
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  if (e.code === 'ArrowUp') { e.preventDefault(); audioEl.volume = Math.min(1, audioEl.volume + 0.1); document.getElementById('volumeSlider').value = audioEl.volume; }
+  if (e.code === 'ArrowDown') { e.preventDefault(); audioEl.volume = Math.max(0, audioEl.volume - 0.1); document.getElementById('volumeSlider').value = audioEl.volume; }
+  if (e.code === 'KeyF') { e.preventDefault(); toggleFullPage(); }
+  if (e.code === 'Escape' && isFullPage) { e.preventDefault(); toggleFullPage(); }
+});
+
+window.addEventListener('resize', () => { if (pdfDoc && document.getElementById('readerScreen').style.display !== 'none') renderPage(currentPage); });
+</script>
+</body>
+</html>
